@@ -1,0 +1,1 @@
+I used ChatGPT and GitHub Copilot to assist in writing and editing code for this project. The AI tools helped me with generating boilerplate code, suggesting improvements, and providing explanations for certain programming concepts. I also used them to help debug issues and optimize the code for better performance.
