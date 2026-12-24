@@ -163,7 +163,7 @@ function sendMethodNotAllowed(res, allow, isApi) {
     if (isApi) {
         sendJson(res, { error: "MethodNotAllowed" }, 405);
     } else {
-        sendHtml(res, "<!doctype html><html><body><h1>405 Method Not Allowed</h1></body></html>", 405);
+        sendHtml(res, "<!doctype html><html lang='en'><body><h1>405 Method Not Allowed</h1></body></html>", 405);
     }
 }
 
@@ -189,7 +189,7 @@ async function handleRequest(req, res) {
             body = await readBody(req);
         } catch (error) {
             if (error.statusCode === 413) {
-                sendHtml(res, "<!doctype html><html><body><h1>413 Payload Too Large</h1><p>Request body must not exceed 10 KB.</p></body></html>", 413);
+                sendHtml(res, "<!doctype html><html lang='en'><body><h1>413 Payload Too Large</h1><p>Request body must not exceed 10 KB.</p></body></html>", 413);
                 return;
             }
             throw error;
@@ -211,7 +211,7 @@ async function handleRequest(req, res) {
         sendHtml(res, renderResult(calculation.input, calculation.result, await getLastCalculations(10)));
         return;
     }
-    if (pathname === "/api/calculate" && method === "GET") {
+    if (pathname === "/api/calculate" && method === "POST") {
         const calculation = calculateInput(Object.fromEntries(url.searchParams));
         if (calculation.errors) {
             sendJson(res, {
@@ -259,7 +259,7 @@ async function handleRequest(req, res) {
         "/": "GET",
         "/style.css": "GET",
         "/calculate": "POST",
-        "/api/calculate": "GET",
+        "/api/calculate": "POST",
         "/api/history": "GET, DELETE",
         "/about": "GET"
     }[pathname];
@@ -271,7 +271,7 @@ async function handleRequest(req, res) {
     if (api) {
         sendJson(res, { error: "NotFound" }, 404);
     } else {
-        sendHtml(res, "<!doctype html><html><body><h1>404 Not Found</h1></body></html>", 404);
+        sendHtml(res, "<!doctype html><html lang='en'><body><h1>404 Not Found</h1></body></html>", 404);
     }
 }
 
@@ -289,7 +289,7 @@ const server = http.createServer((req, res) => {
             if (isApi) {
                 sendJson(res, { error: "InternalServerError" }, 500);
             } else {
-                sendHtml(res, "<!doctype html><html><body><h1>500 Internal Server Error</h1></body></html>", 500);
+                sendHtml(res, "<!doctype html><html lang='en'><body><h1>500 Internal Server Error</h1></body></html>", 500);
             }
         } else {
             res.end();
