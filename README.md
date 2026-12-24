@@ -37,7 +37,7 @@ All six calculator values are required. Numeric values accept hundredth incremen
 
 ## Result screenshot
 
-![Desktop result page showing calculation inputs, EOQ results, a readable category, and recent history](docs/result-screenshot.svg)
+![Desktop result page showing calculation inputs, EOQ results, a readable category, and recent history](docs/result-screenshot.png)
 
 The result page shows the submitted input, calculated values, an order-frequency category with both color and text, and up to 10 recent entries read from `data/history.json`.
 
