@@ -1,46 +1,87 @@
-# Warehouse Inventory Calculator
+# A2: Warehouse product inventory (variant 18)
 
-**Variant:** 18 · **Domain:** Warehouse Inventory
+Express 5 and EJS. Requires Node 20 or newer. The only runtime packages are
+`express` and `ejs`; `supertest` is a development dependency for the tests.
 
-The application calculates economic order quantity (EOQ), orders per year, and reorder point (ROP) from demand, costs, lead time, and safety stock.
+## Run
 
-## Install and run
-
-Requires Node.js 18 or later.
-
-```sh
+```bash
 npm install
-npm start
+npm start        # http://localhost:3000 (set PORT to change)
+npm run dev
+npm test
 ```
 
-Open `http://localhost:3000`. Run the test suite with `npm test`.
+Data is stored in `data/products.json` (set `DATA_FILE` to use another file).
 
-## Environment variables
+## Routes
 
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `3000` | HTTP port |
-| `HOST` | `localhost` | Network interface to bind |
+| Method | Path | Purpose | Status codes |
+|---|---|---|---|
+| GET | `/` | Home | 200 |
+| GET | `/products` | List with search, filter, sort, pagination | 200, 400 |
+| GET | `/products/new` | Empty form | 200 |
+| POST | `/products` | Create | 303, 400, 409 |
+| GET | `/products/:id` | Details | 200, 404 |
+| GET | `/products/:id/edit` | Filled form | 200, 404 |
+| POST | `/products/:id` | Update | 303, 400, 404, 409 |
+| POST | `/products/:id/delete` | Delete (after `confirm()`) | 303, 404 |
+| GET | `/calculator` | Reorder point and EOQ | 200, 400 |
+| GET | `/about` | Name, student ID, variant, domain | 200 |
+| GET | `/api/products` | JSON list, same `q`, `unit`, `sort`, `order` | 200, 400 |
+| GET | `/api/products/:id` | JSON object | 200, 404 |
+| GET | `/api/calculate` | JSON calculator result | 200, 400 |
 
-## Endpoints
+List parameters: `q` (name or SKU, case-insensitive), `unit` (`pcs`, `box`, `kg`, `l`, `m`),
+`sort` (`name`, `sku`, `price`, `quantity`), `order` (`asc`, `desc`).
+The HTML list also accepts `page` and `limit` (1 to 100, default 10).
 
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/` | Calculator form |
-| `POST` | `/calculate` | Validate form data, calculate results, and persist the calculation |
-| `GET` | `/api/calculate` | Calculate using query parameters; returns JSON |
-| `GET` | `/api/history?limit=10` | Return recent calculations as JSON (limit 1–100; default 20) |
-| `DELETE` | `/api/history` | Clear the calculation history |
-| `GET` | `/about` | Student and assignment details |
+## Product
 
-All six calculator values are required. Numeric values accept hundredth increments; annual demand, order cost, and holding cost are in `[0.01, 1,000,000,000]`, while lead time and safety stock are in `[0, 1,000,000,000]`. The calculation date must be between `2000-01-01` and `2099-12-31`. The browser form and server enforce the same constraints.
+| Field | Rule |
+|---|---|
+| `sku` | required, pattern `ABC-1234`, unique |
+| `name` | required, 2 to 200 characters |
+| `unit` | required, one of `pcs`, `box`, `kg`, `l`, `m` |
+| `price` | required, 0.01 to 1,000,000 |
+| `quantity` | required, 0 to 1,000,000 |
+| `minStock` | required, 0 to 1,000,000 |
 
-## Result screenshot
+`id`, `createdAt` and `updatedAt` are set by the server.
 
-![Desktop result page showing calculation inputs, EOQ results, a readable category, and recent history](docs/result-screenshot.png)
+## Business rule
 
-The result page shows the submitted input, calculated values, an order-frequency category with both color and text, and up to 10 recent entries read from `data/history.json`.
+**SKU is unique.** Creating a product, or changing one, to an SKU that another
+product uses gives **409 Conflict** and shows the form again. The check is in
+`services/products.service.js` and runs in the same queued read-and-write as the
+save, so simultaneous requests cannot create duplicates.
 
-## Decisions
+The list also marks a product "Low" when `quantity < minStock`.
 
-The calculator uses the standard EOQ and reorder-point formulas, with server-side validation retained as the authority for browser and direct API requests. Numeric inputs use hundredth increments and bounded values so the browser and server can enforce identical limits. The result category is based on orders per year and includes a text label so it remains understandable without color. Calculations are stored in a local JSON file and the latest 10 are shown directly on each result page.
+## Middleware order
+
+`parsers and static → logger → routes → not found → error handler`
+
+- Parsers come first so that routes and validation can read `req.body`.
+- Static files are answered before the logger, so asset requests are not logged.
+- The logger is before the routes, so it sees every request that reaches them.
+- "Not found" runs only when no route has answered.
+- The error handler is last because errors are passed forward to it.
+
+A consequence of this order: a body rejected by the parser (over 10 KB, 413)
+goes straight to the error handler and is not logged.
+
+## Escaping
+
+User data is printed only with `<%= %>`. A product named
+`<script>alert(1)</script>` appears as text and no alert opens (also covered by
+`tests/api.test.js`):
+
+![Escaped script tag](docs/xss-escaped.png)
+
+## Screenshots
+
+![List](docs/list-desktop.png)
+![List on a phone](docs/list-phone.png)
+![Form errors](docs/form-errors.png)
+![Calculator on a phone](docs/calculator-phone.png)
