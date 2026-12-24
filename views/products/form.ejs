@@ -1,0 +1,22 @@
+<%- include('../partials/header') %>
+<% if (Object.keys(errors).length) { %><p class="error-summary" role="alert">Please correct the errors below.</p><% } %>
+
+<form method="post" action="<%= action %>">
+    <% for (const [field, rule] of Object.entries(schema)) { %>
+        <label for="<%= field %>"><%= rule.label %></label>
+        <% if (rule.type === 'enum') { %>
+            <select id="<%= field %>" name="<%= field %>" <%= rule.required ? 'required' : '' %>>
+                <option value="">Choose…</option>
+                <% for (const option of rule.values) { %><option value="<%= option %>" <%= values[field] === option ? 'selected' : '' %>><%= option %></option><% } %>
+            </select>
+        <% } else if (rule.type === 'number') { %>
+            <input id="<%= field %>" name="<%= field %>" type="number" min="<%= rule.min %>" max="<%= rule.max %>" step="any" <%= rule.required ? 'required' : '' %> value="<%= values[field] ?? '' %>">
+        <% } else { %>
+            <input id="<%= field %>" name="<%= field %>" type="text" <% if (rule.min) { %>minlength="<%= rule.min %>"<% } %> maxlength="<%= rule.max %>" <% if (rule.pattern) { %>pattern="<%= rule.pattern %>" title="<%= rule.patternMessage %>"<% } %> <%= rule.required ? 'required' : '' %> value="<%= values[field] ?? '' %>">
+        <% } %>
+        <% if (errors[field]) { %><p class="error"><%= errors[field] %></p><% } %>
+    <% } %>
+    <button type="submit">Save</button>
+</form>
+<p><a href="/products">Cancel</a></p>
+<%- include('../partials/footer') %>
