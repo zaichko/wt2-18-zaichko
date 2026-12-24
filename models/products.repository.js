@@ -1,100 +1,50 @@
-const fs = require("node:fs/promises");
-const path = require("node:path");
+'use strict';
 
-const DATA_FILE = path.join(__dirname, "../data/products.json");
+const fs = require('node:fs/promises');
+const path = require('node:path');
 
-let writeQueue = Promise.resolve();
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 'products.json');
 
-function enqueueWrite(operation) {
-    const result = writeQueue.then(operation);
+// File operations run one at a time so that concurrent writes are not lost.
+let queue = Promise.resolve();
 
-    // A failed operation must not block future writes.
-    writeQueue = result.catch(() => {});
-
+function enqueue(task) {
+    const result = queue.then(task);
+    queue = result.catch(() => {});
     return result;
 }
 
-async function findAll() {
-    const data = await fs.readFile(DATA_FILE, "utf8");
-    return JSON.parse(data);
+async function read() {
+    try {
+        return JSON.parse(await fs.readFile(DATA_FILE, 'utf8'));
+    } catch (error) {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+    }
 }
 
-async function findById(id) {
-    const products = await findAll();
-    return products.find(product => product.id === id) || null;
+async function write(products) {
+    await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
+    const temporary = `${DATA_FILE}.tmp`;
+    await fs.writeFile(temporary, `${JSON.stringify(products, null, 2)}\n`);
+    await fs.rename(temporary, DATA_FILE);
 }
 
-async function create(product) {
-    return enqueueWrite(async () => {
-        const products = await findAll();
+function findAll() {
+    return enqueue(read);
+}
 
-        products.push(product);
-
-        await fs.writeFile(
-            DATA_FILE,
-            JSON.stringify(products, null, 2),
-            "utf8"
-        );
-
-        return product;
+/**
+ * Read, change and write as one step. `change` receives the array, may modify
+ * it, and its return value is passed on. If it throws, nothing is written.
+ */
+function transaction(change) {
+    return enqueue(async () => {
+        const products = await read();
+        const result = change(products);
+        await write(products);
+        return result;
     });
 }
 
-async function update(id, data) {
-    return enqueueWrite(async () => {
-        const products = await findAll();
-
-        const index = products.findIndex(
-            product => product.id === id
-        );
-
-        if (index === -1) {
-            return null;
-        }
-
-        products[index] = {
-            ...products[index],
-            ...data
-        };
-
-        await fs.writeFile(
-            DATA_FILE,
-            JSON.stringify(products, null, 2),
-            "utf8"
-        );
-
-        return products[index];
-    });
-}
-
-async function remove(id) {
-    return enqueueWrite(async () => {
-        const products = await findAll();
-
-        const index = products.findIndex(
-            product => product.id === id
-        );
-
-        if (index === -1) {
-            return false;
-        }
-
-        products.splice(index, 1);
-
-        await fs.writeFile(
-            DATA_FILE,
-            JSON.stringify(products, null, 2),
-            "utf8"
-        );
-
-        return true;
-    });
-}
-
-module.exports = {
-    findAll,
-    findById,
-    create,
-    update,
-    remove
-};
+module.exports = { findAll, transaction };

@@ -1,167 +1,78 @@
-const crypto = require("node:crypto");
-const repository = require("../models/products.repository");
-const { UNITS } = require("../lib/constants");
+'use strict';
 
-// Business rule: SKU must be unique.
-function createError(code, message) {
-    const error = new Error(message);
-    error.code = code;
-    return error;
+const crypto = require('node:crypto');
+const repository = require('../models/products.repository');
+const { NotFoundError, ConflictError } = require('../lib/errors');
+
+const DEFAULT_PAGE_SIZE = 10;
+
+function withStockFlag(product) {
+    return { ...product, lowStock: product.quantity < product.minStock };
 }
 
-// Serialize business operations that modify products.
-let mutationQueue = Promise.resolve();
+async function list({ q, unit, sort = 'name', order = 'asc' } = {}) {
+    const needle = q?.toLowerCase();
+    const direction = order === 'desc' ? -1 : 1;
 
-function enqueueMutation(operation) {
-    const result = mutationQueue.then(operation);
-    mutationQueue = result.catch(() => {});
-    return result;
+    return (await repository.findAll())
+        .filter((p) => !needle || p.name.toLowerCase().includes(needle) || p.sku.toLowerCase().includes(needle))
+        .filter((p) => !unit || p.unit === unit)
+        .sort((a, b) => direction * (typeof a[sort] === 'number'
+            ? a[sort] - b[sort]
+            : a[sort].localeCompare(b[sort])))
+        .map(withStockFlag);
 }
 
-// Check SKU uniqueness, optionally excluding the current product.
-async function checkUniqueSku(sku, excludeId = null) {
-    const products = await repository.findAll();
+async function listPage({ page = 1, limit = DEFAULT_PAGE_SIZE, ...filters } = {}) {
+    const all = await list(filters);
+    return {
+        products: all.slice((page - 1) * limit, page * limit),
+        total: all.length,
+        page,
+        limit,
+        pages: Math.max(1, Math.ceil(all.length / limit)),
+    };
+}
 
-    const exists = products.some(
-        product => product.sku === sku && product.id !== excludeId
-    );
+async function findById(id) {
+    const product = (await repository.findAll()).find((p) => p.id === id);
+    return product ? withStockFlag(product) : null;
+}
 
-    if (exists) {
-        throw createError(
-            "SKU_CONFLICT",
-            `Product with SKU "${sku}" already exists`
-        );
+// Business rule: SKU is unique. It is checked inside the transaction, so two
+// simultaneous requests cannot both create the same SKU.
+function assertUniqueSku(products, sku, ownId) {
+    if (products.some((p) => p.sku === sku && p.id !== ownId)) {
+        throw new ConflictError({ sku: `A product with SKU ${sku} already exists` });
     }
 }
 
-// Get all products with search, filter and sort.
-async function getAllProducts(query = {}) {
-    const { q, unit, sort, order } = query;
-
-    if (unit && !UNITS.includes(unit)) {
-        throw createError("INVALID_QUERY", "Invalid unit value");
-    }
-
-    const allowedSortFields = [
-        "sku",
-        "name",
-        "price",
-        "quantity"
-    ];
-
-    if (sort && !allowedSortFields.includes(sort)) {
-        throw createError("INVALID_QUERY", "Invalid sort field");
-    }
-
-    if (order && !["asc", "desc"].includes(order)) {
-        throw createError("INVALID_QUERY", "Invalid sort order");
-    }
-
-    if (order && !sort) {
-        throw createError(
-            "INVALID_QUERY",
-            "Order requires a sort field"
-        );
-    }
-
-    if (q !== undefined && typeof q !== "string") {
-        throw createError("INVALID_QUERY", "Invalid search query");
-    }
-
-    let products = await repository.findAll();
-
-    // Search in text fields.
-    if (q) {
-        const search = q.trim().toLowerCase();
-
-        products = products.filter(product =>
-            product.name.toLowerCase().includes(search) ||
-            product.sku.toLowerCase().includes(search)
-        );
-    }
-
-    // Filter by unit.
-    if (unit) {
-        products = products.filter(
-            product => product.unit === unit
-        );
-    }
-
-    // Sort by an allowed field.
-    if (sort) {
-        const direction = order === "desc" ? -1 : 1;
-
-        products.sort((a, b) => {
-            const first = a[sort];
-            const second = b[sort];
-
-            if (typeof first === "string") {
-                return first.localeCompare(second) * direction;
-            }
-
-            return (first - second) * direction;
-        });
-    }
-
-    return products;
-}
-
-// Find one product.
-async function getProductById(id) {
-    return repository.findById(id);
-}
-
-// Create a product.
-async function createProduct(data) {
-    return enqueueMutation(async () => {
-        await checkUniqueSku(data.sku);
-
+function create(data) {
+    return repository.transaction((products) => {
+        assertUniqueSku(products, data.sku);
         const now = new Date().toISOString();
-
-        const product = {
-            id: crypto.randomUUID(),
-            ...data,
-            createdAt: now,
-            updatedAt: now
-        };
-
-        return repository.create(product);
+        const product = { id: crypto.randomUUID(), ...data, createdAt: now, updatedAt: now };
+        products.push(product);
+        return product;
     });
 }
 
-// Update a product.
-async function updateProduct(id, data) {
-    return enqueueMutation(async () => {
-        const existing = await repository.findById(id);
-
-        if (!existing) {
-            return null;
-        }
-
-        if (data.sku !== undefined) {
-            await checkUniqueSku(data.sku, id);
-        }
-
-        const updatedProduct = {
-            ...data,
-            updatedAt: new Date().toISOString()
-        };
-
-        return repository.update(id, updatedProduct);
+function update(id, data) {
+    return repository.transaction((products) => {
+        const index = products.findIndex((p) => p.id === id);
+        if (index === -1) throw new NotFoundError('Product not found');
+        assertUniqueSku(products, data.sku, id);
+        products[index] = { ...products[index], ...data, updatedAt: new Date().toISOString() };
+        return products[index];
     });
 }
 
-// Delete a product.
-async function deleteProduct(id) {
-    return enqueueMutation(async () => {
-        return repository.remove(id);
+function remove(id) {
+    return repository.transaction((products) => {
+        const index = products.findIndex((p) => p.id === id);
+        if (index === -1) throw new NotFoundError('Product not found');
+        products.splice(index, 1);
     });
 }
 
-module.exports = {
-    getAllProducts,
-    getProductById,
-    createProduct,
-    updateProduct,
-    deleteProduct
-};
+module.exports = { list, listPage, findById, create, update, remove };
