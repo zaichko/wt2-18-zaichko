@@ -1,0 +1,58 @@
+<%- include('../partials/header', { title: 'Products' }) %>
+<% if (message) { %><p class="flash" role="status"><%= message %></p><% } %>
+<p><a class="button" href="/products/new">Add a product</a></p>
+
+<form class="filters" method="get" action="/products">
+    <div>
+        <label for="q">Search name or SKU</label>
+        <input id="q" name="q" type="search" maxlength="100" value="<%= values.q || '' %>">
+    </div>
+    <div>
+        <label for="unit">Unit</label>
+        <select id="unit" name="unit">
+            <option value="">All</option>
+            <% for (const unit of units) { %><option value="<%= unit %>" <%= values.unit === unit ? 'selected' : '' %>><%= unit %></option><% } %>
+        </select>
+    </div>
+    <div>
+        <label for="sort">Sort by</label>
+        <select id="sort" name="sort">
+            <% for (const field of sortFields) { %><option value="<%= field %>" <%= (values.sort || 'name') === field ? 'selected' : '' %>><%= field %></option><% } %>
+        </select>
+    </div>
+    <div>
+        <label for="order">Order</label>
+        <select id="order" name="order">
+            <option value="asc" <%= values.order !== 'desc' ? 'selected' : '' %>>ascending</option>
+            <option value="desc" <%= values.order === 'desc' ? 'selected' : '' %>>descending</option>
+        </select>
+    </div>
+    <% if (values.limit) { %><input type="hidden" name="limit" value="<%= values.limit %>"><% } %>
+    <button type="submit">Apply</button>
+</form>
+
+<p><%= total %> product(s) found.</p>
+<% if (products.length) { %>
+    <table class="stacked">
+        <thead><tr><th>SKU</th><th>Name</th><th>Unit</th><th>Price</th><th>Quantity</th><th>Stock</th></tr></thead>
+        <tbody>
+        <% for (const p of products) { %>
+            <tr>
+                <td data-label="SKU"><%= p.sku %></td>
+                <td data-label="Name"><a href="/products/<%= p.id %>"><%= p.name %></a></td>
+                <td data-label="Unit"><%= p.unit %></td>
+                <td data-label="Price"><%= p.price.toFixed(2) %></td>
+                <td data-label="Quantity"><%= p.quantity %></td>
+                <td data-label="Stock"><span class="badge <%= p.lowStock ? 'badge-low' : 'badge-ok' %>"><%= p.lowStock ? 'Low' : 'OK' %></span></td>
+            </tr>
+        <% } %>
+        </tbody>
+    </table>
+<% } %>
+
+<nav class="pagination" aria-label="Pagination">
+    <% if (previousUrl) { %><a href="<%= previousUrl %>">Previous</a><% } %>
+    <span>Page <%= page %> of <%= pages %></span>
+    <% if (nextUrl) { %><a href="<%= nextUrl %>">Next</a><% } %>
+</nav>
+<%- include('../partials/footer') %>

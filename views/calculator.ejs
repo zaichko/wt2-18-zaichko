@@ -1,0 +1,24 @@
+<%- include('partials/header') %>
+<% if (Object.keys(errors).length) { %><p class="error-summary" role="alert">Please correct the errors below.</p><% } %>
+
+<% if (result) { %>
+    <section>
+        <h2>Result</h2>
+        <p><span class="category category-<%= result.category %>"><%= categories[result.category].label %></span></p>
+        <dl>
+            <dt>Economic order quantity (units)</dt><dd><%= result.eoq %></dd>
+            <dt>Orders per year</dt><dd><%= result.ordersPerYear %></dd>
+            <dt>Reorder point (units)</dt><dd><%= result.reorderPoint %></dd>
+        </dl>
+    </section>
+<% } %>
+
+<form method="get" action="/calculator">
+    <% for (const [field, rule] of Object.entries(schema)) { %>
+        <label for="<%= field %>"><%= rule.label %></label>
+        <input id="<%= field %>" name="<%= field %>" type="number" min="<%= rule.min %>" max="<%= rule.max %>" step="<%= rule.type === 'integer' ? '1' : 'any' %>" required value="<%= values[field] ?? '' %>">
+        <% if (errors[field]) { %><p class="error"><%= errors[field] %></p><% } %>
+    <% } %>
+    <button type="submit">Calculate</button>
+</form>
+<%- include('partials/footer') %>

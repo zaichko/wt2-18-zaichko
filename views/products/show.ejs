@@ -1,0 +1,20 @@
+<%- include('../partials/header', { title: item.name }) %>
+<% if (message) { %><p class="flash" role="status"><%= message %></p><% } %>
+<p><span class="badge <%= item.lowStock ? 'badge-low' : 'badge-ok' %>"><%= item.lowStock ? 'Low stock' : 'Stock OK' %></span></p>
+<dl>
+    <dt>SKU</dt><dd><%= item.sku %></dd>
+    <dt>Unit</dt><dd><%= item.unit %></dd>
+    <dt>Price</dt><dd><%= item.price.toFixed(2) %></dd>
+    <dt>Quantity</dt><dd><%= item.quantity %></dd>
+    <dt>Minimum stock</dt><dd><%= item.minStock %></dd>
+    <dt>Created</dt><dd><%= item.createdAt.slice(0, 10) %></dd>
+    <dt>Updated</dt><dd><%= item.updatedAt.slice(0, 10) %></dd>
+</dl>
+<div class="actions">
+    <a class="button" href="/products/<%= item.id %>/edit">Edit</a>
+    <form method="post" action="/products/<%= item.id %>/delete" data-confirm="Delete this product?">
+        <button class="danger" type="submit">Delete</button>
+    </form>
+</div>
+<p><a href="/products">Back to the list</a></p>
+<%- include('../partials/footer') %>
